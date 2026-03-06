@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log-Det Barrier &amp; the Central Path -- ConvOpt Zoo</title>
+
+    <!-- KaTeX -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <!-- D3 v7 -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+
+    <!-- Spoke CSS -->
+    <link rel="stylesheet" href="../../css/item.css">
+</head>
+<body>
+<div class="item-page">
+
+    <!-- Navigation -->
+    <nav class="item-nav">
+        <a href="https://malphons.github.io/app_co_zoo/" class="item-nav__back">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M7.78 12.53a.75.75 0 01-1.06 0L3.22 9.03a.75.75 0 010-1.06l3.5-3.5a.75.75 0 111.06 1.06L5.56 7.75H12.5a.75.75 0 010 1.5H5.56l2.22 2.22a.75.75 0 010 1.06z"/></svg>
+            Back to Zoo
+        </a>
+        <span style="font-size:.75rem;color:var(--text-muted,#6e7681)">D9 &middot; Matrix Space</span>
+    </nav>
+
+    <!-- Hero -->
+    <header class="item-hero">
+        <h1 class="item-hero__title">Log-Det Barrier &amp; the Central Path</h1>
+        <div class="item-hero__meta">
+            <span class="item-hero__badge" style="background:rgba(163,113,247,.15);color:#a371f7">Matrix Space</span>
+            <span class="item-hero__badge" style="background:rgba(163,113,247,.10);color:#a371f7">Log-Det Barrier</span>
+            <span class="item-hero__badge" style="background:rgba(248,81,73,.12);color:#f85149">Advanced</span>
+            <span class="item-hero__year">Est. 1984 &middot; Karmarkar / Nesterov-Nemirovski</span>
+        </div>
+        <p class="item-hero__desc">
+            Interior-point methods use <strong style="color:var(--text-primary,#e6edf3)">barrier functions</strong> to navigate the feasible interior.
+            The <strong style="color:var(--text-primary,#e6edf3)">log-det barrier</strong> is the matrix analogue, guiding optimization along a smooth central path.
+        </p>
+    </header>
+
+    <!-- Interactive Diagram -->
+    <section class="item-diagram" style="min-height:580px">
+        <!-- Sliders -->
+        <div class="item-slider">
+            <span class="item-slider__label">Parameter t</span>
+            <input type="range" class="item-slider__input" id="slider-t" min="-1" max="2" step="0.02" value="0">
+            <span class="item-slider__value" id="slider-t-val">1.00</span>
+        </div>
+
+        <!-- Controls -->
+        <div class="item-diagram__controls">
+            <button class="item-diagram__btn" id="btn-contours">Show Contours</button>
+            <button class="item-diagram__btn" id="btn-animate">Animate Path</button>
+            <button class="item-diagram__btn" id="btn-reset">Reset</button>
+        </div>
+
+        <!-- D3 container -->
+        <div id="diagram-container" style="width:100%"></div>
+
+        <!-- Status readout -->
+        <div id="diagram-status" style="display:flex;align-items:center;gap:16px;margin-top:12px;padding:8px 12px;background:var(--bg-primary,#0d1117);border-radius:6px;border:1px solid var(--border-default,#30363d);font-size:.82rem;flex-wrap:wrap">
+            <span style="color:var(--text-muted,#6e7681)">t =</span>
+            <span id="status-t" style="color:var(--text-primary,#e6edf3);font-weight:600;font-family:monospace">1.00</span>
+            <span style="color:var(--text-muted,#6e7681)">x*(t) =</span>
+            <span id="status-xstar" style="color:#f0883e;font-weight:600;font-family:monospace">(1.50, 1.50)</span>
+            <span style="color:var(--text-muted,#6e7681)">f(x*) =</span>
+            <span id="status-fval" style="color:var(--text-primary,#e6edf3);font-family:monospace">--</span>
+            <span id="status-hint" style="color:var(--text-muted,#6e7681);margin-left:auto;font-size:.75rem">Drag t slider to trace central path &middot; Click Animate for full path</span>
+        </div>
+    </section>
+
+    <!-- Tabs -->
+    <div class="item-tabs">
+        <button class="item-tab-btn item-tab-btn--active" data-tab="overview">Overview</button>
+        <button class="item-tab-btn" data-tab="how">How It Works</button>
+        <button class="item-tab-btn" data-tab="math">Math</button>
+        <button class="item-tab-btn" data-tab="code">Code</button>
+        <button class="item-tab-btn" data-tab="refs">References</button>
+    </div>
+
+    <!-- ========== TAB: Overview ========== -->
+    <div class="item-tab-content item-tab-content--active" id="tab-overview">
+        <div class="item-section">
+            <h2>What is the Barrier Method?</h2>
+            <p>
+                Interior-point methods solve constrained optimization problems by replacing hard inequality constraints with a smooth <strong>barrier function</strong> that penalizes proximity to the boundary. Instead of enforcing $g_i(x) \leq 0$ directly, we add $-\sum_i \log(-g_i(x))$ to the objective, which blows up as $x$ approaches the constraint boundary.
+            </p>
+            <p>
+                For a linear program $\min\, c^\top x$ subject to $Ax \leq b$, the barrier subproblem becomes:
+            </p>
+            <div class="item-math">
+                $$\min_x \; t \cdot c^\top x \;-\; \sum_{i=1}^{m} \log(b_i - a_i^\top x)$$
+            </div>
+            <p>
+                The parameter $t > 0$ controls the trade-off: small $t$ keeps the minimizer well inside (analytic center), while large $t$ pushes the minimizer toward the LP optimum.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>The Central Path</h2>
+            <p>
+                As $t$ sweeps from small to large, the barrier minimizer $x^*(t)$ traces out a smooth curve called the <strong>central path</strong>. This path starts near the analytic center of the feasible set and converges to the optimal vertex as $t \to \infty$.
+            </p>
+            <p>
+                The central path is the backbone of all path-following interior-point algorithms. At each iteration, the solver approximately follows the path by increasing $t$ and re-solving the barrier subproblem with one or a few Newton steps.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>When to Use</h2>
+            <ul>
+                <li><strong>Interior-point solvers</strong> -- The standard approach for large-scale LP, QP, SOCP, and SDP.</li>
+                <li><strong>SDP optimization</strong> -- The log-det barrier $\phi(X) = -\log\det X$ is the natural barrier for the cone of PSD matrices.</li>
+                <li><strong>Path-following methods</strong> -- Algorithms that track the central path with increasing accuracy.</li>
+                <li><strong>Complexity analysis</strong> -- The self-concordance of the log barrier provides polynomial-time convergence guarantees.</li>
+            </ul>
+        </div>
+
+        <div class="item-section">
+            <h2>Advantages &amp; Limitations</h2>
+            <div class="item-proscons">
+                <div class="item-pros">
+                    <h4>Advantages</h4>
+                    <ul>
+                        <li>Polynomial-time worst-case complexity</li>
+                        <li>Excellent practical performance on large problems</li>
+                        <li>Extends naturally to conic programs (SDP, SOCP)</li>
+                        <li>Smooth path avoids combinatorial vertex-hopping</li>
+                    </ul>
+                </div>
+                <div class="item-cons">
+                    <h4>Limitations</h4>
+                    <ul>
+                        <li>Each Newton step requires solving a linear system</li>
+                        <li>Initial strictly feasible point required</li>
+                        <li>Ill-conditioned near the boundary</li>
+                        <li>Memory-intensive for very large sparse problems</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== TAB: How It Works ========== -->
+    <div class="item-tab-content" id="tab-how">
+        <div class="item-section">
+            <h2>The Barrier Subproblem</h2>
+            <p>
+                Given inequality constraints $g_i(x) \leq 0$ for $i = 1, \ldots, m$, the logarithmic barrier function is:
+            </p>
+            <div class="item-math">
+                $$\phi(x) = -\sum_{i=1}^{m} \log(-g_i(x))$$
+            </div>
+            <p>
+                This function is smooth and convex on the strict interior $\{x : g_i(x) < 0 \;\forall i\}$, and it tends to $+\infty$ as any constraint becomes active ($g_i(x) \to 0^-$). For the barrier subproblem, we solve:
+            </p>
+            <div class="item-math">
+                $$x^*(t) = \arg\min_x \; t \cdot f_0(x) + \phi(x)$$
+            </div>
+            <p>
+                The gradient and Hessian of $\phi$ encode the geometry of the constraint boundaries, making Newton's method converge rapidly.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>Newton's Method for the Barrier</h2>
+            <p>
+                At each barrier subproblem, Newton's method computes the search direction by solving:
+            </p>
+            <div class="item-math">
+                $$\nabla^2 \psi_t(x) \, \Delta x = -\nabla \psi_t(x)$$
+            </div>
+            <p>
+                where $\psi_t(x) = t \cdot f_0(x) + \phi(x)$. The Hessian of the barrier is:
+            </p>
+            <div class="item-math">
+                $$\nabla^2 \phi(x) = \sum_{i=1}^{m} \frac{1}{g_i(x)^2} \nabla g_i(x) \, \nabla g_i(x)^\top$$
+            </div>
+            <p>
+                A backtracking line search along $\Delta x$ ensures the next iterate stays strictly feasible and makes sufficient decrease. Typically only a few Newton steps are needed per value of $t$.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>Path-Following Strategy</h2>
+            <p>
+                The full barrier method works as follows:
+            </p>
+            <ul>
+                <li><strong>Initialize:</strong> Start with a strictly feasible $x^{(0)}$, parameter $t := t_0 > 0$, growth factor $\mu > 1$.</li>
+                <li><strong>Centering step:</strong> Compute $x^*(t)$ using Newton's method starting from previous solution.</li>
+                <li><strong>Update:</strong> Set $t := \mu \cdot t$.</li>
+                <li><strong>Stopping:</strong> Terminate when $m/t < \varepsilon$ (duality gap bound).</li>
+            </ul>
+            <p>
+                The total number of Newton steps is $O(\sqrt{m} \log(m/\varepsilon))$, where $m$ is the number of constraints. This polynomial complexity is the hallmark of interior-point methods.
+            </p>
+        </div>
+    </div>
+
+    <!-- ========== TAB: Math ========== -->
+    <div class="item-tab-content" id="tab-math">
+        <div class="item-section">
+            <h2>Logarithmic Barrier Function</h2>
+            <div class="item-math">
+                <div class="item-math__label">Definition (scalar constraints)</div>
+                <p>For constraints $g_i(x) \leq 0$, $i = 1, \ldots, m$:</p>
+                $$\phi(x) = -\sum_{i=1}^{m} \log\bigl(-g_i(x)\bigr)$$
+                <p style="margin-top:8px">Domain: $\mathrm{dom}\,\phi = \{x : g_i(x) < 0 \;\forall i\}$ (strict interior).</p>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Barrier Subproblem</h2>
+            <div class="item-math">
+                <div class="item-math__label">Penalized objective</div>
+                $$\psi_t(x) = t \cdot f_0(x) + \phi(x)$$
+                $$x^*(t) = \arg\min_{x} \; \psi_t(x)$$
+            </div>
+            <p>
+                Optimality condition: $t \,\nabla f_0(x^*(t)) + \nabla \phi(x^*(t)) = 0$, which gives:
+            </p>
+            <div class="item-math">
+                $$\nabla f_0(x^*(t)) + \sum_{i=1}^{m} \frac{1}{t \cdot (-g_i(x^*(t)))} \nabla g_i(x^*(t)) = 0$$
+                <p style="margin-top:8px">The dual variables are $\lambda_i^*(t) = \dfrac{1}{t \cdot (-g_i(x^*(t)))}$.</p>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Central Path &amp; Duality Gap</h2>
+            <div class="item-math">
+                <div class="item-math__label">Duality gap bound</div>
+                <p>The duality gap at $x^*(t)$ is bounded by $m/t$:</p>
+                $$f_0(x^*(t)) - p^* \leq \frac{m}{t}$$
+                <p style="margin-top:8px">where $p^*$ is the optimal value and $m$ is the number of inequality constraints.</p>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Log-Det Barrier for PSD Cone</h2>
+            <div class="item-math">
+                <div class="item-math__label">Matrix barrier</div>
+                <p>For the constraint $X \succeq 0$ (positive semidefinite), the barrier is:</p>
+                $$\phi(X) = -\log\det X$$
+                <p style="margin-top:8px">Gradient: $\nabla_X \phi = -X^{-1}$. &nbsp; Hessian (vec form): $\nabla^2 \phi = X^{-1} \otimes X^{-1}$.</p>
+            </div>
+            <p>
+                The log-det barrier is self-concordant with parameter $\nu = n$ (the matrix dimension). This gives $O(\sqrt{n})$ barrier method iterations for SDPs.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>Self-Concordance</h2>
+            <div class="item-math">
+                <div class="item-math__label">Definition</div>
+                <p>A convex function $f$ is <strong>self-concordant</strong> if for all $x$ in its domain and all directions $v$:</p>
+                $$\bigl|D^3 f(x)[v, v, v]\bigr| \leq 2 \bigl(D^2 f(x)[v, v]\bigr)^{3/2}$$
+                <p style="margin-top:8px">Self-concordance guarantees that Newton's method converges quadratically with affine-invariant step sizes.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== TAB: Code ========== -->
+    <div class="item-tab-content" id="tab-code">
+        <div class="item-section">
+            <h2>Barrier Evaluation -- JavaScript</h2>
+            <div class="item-code">
+                <div class="item-code__label">JavaScript</div>
+<pre>/**
+ * Evaluate the log-barrier penalized objective.
+ * psi_t(x) = t * c'*x - sum_i log(b_i - a_i'*x)
+ *
+ * @param {Array}  x           - Point [x1, x2]
+ * @param {number} t           - Barrier parameter
+ * @param {Array}  constraints - [{a:[a1,a2], b:number}, ...]
+ * @param {Array}  c           - Objective vector [c1, c2]
+ * @returns {number} Barrier value (Infinity if infeasible)
+ */
+function barrierFunction(x, t, constraints, c) {
+    var obj = t * (c[0] * x[0] + c[1] * x[1]);
+    var barrier = 0;
+    for (var i = 0; i &lt; constraints.length; i++) {
+        var ai = constraints[i].a, bi = constraints[i].b;
+        var slack = bi - ai[0] * x[0] - ai[1] * x[1];
+        if (slack &lt;= 0) return Infinity;
+        barrier -= Math.log(slack);
+    }
+    return obj + barrier;
+}</pre>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Barrier Evaluation -- MATLAB</h2>
+            <div class="item-code">
+                <div class="item-code__label">MATLAB</div>
+<pre>function val = barrierFunction(x, t, A, b, c)
+% BARRIERFUNCTION  Log-barrier penalized objective.
+%   val = barrierFunction(x, t, A, b, c)
+%
+%   psi_t(x) = t * c'*x - sum log(b - A*x)
+%
+%   x : nx1 vector
+%   t : barrier parameter (scalar)
+%   A : mxn constraint matrix (A*x &lt;= b)
+%   b : mx1 right-hand side
+%   c : nx1 objective vector
+
+    slack = b - A * x;
+    if any(slack &lt;= 0)
+        val = Inf;
+        return;
+    end
+    val = t * (c' * x) - sum(log(slack));
+end
+
+%% Example: 2D polytope
+% A = [-1 0; 0 -1; 1 0; 0 1; 1 1];
+% b = [0; 0; 5; 4; 7];
+% c = [-2; -3];
+% x = [1.5; 1.5];
+% barrierFunction(x, 1.0, A, b, c)</pre>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Newton Step for Barrier -- JavaScript</h2>
+            <div class="item-code">
+                <div class="item-code__label">JavaScript</div>
+<pre>/**
+ * One Newton step for the barrier subproblem.
+ * Computes direction dx = -H^{-1} * grad.
+ *
+ * @param {Array}  x           - Current point [x1, x2]
+ * @param {number} t           - Barrier parameter
+ * @param {Array}  constraints - [{a, b}, ...]
+ * @param {Array}  c           - Objective vector
+ * @returns {Object} { step: [dx1,dx2], grad: [g1,g2] }
+ */
+function newtonStep(x, t, constraints, c) {
+    // Gradient: t*c + sum a_i / slack_i
+    var gx = t * c[0], gy = t * c[1];
+    var h11 = 0, h12 = 0, h22 = 0;
+
+    for (var i = 0; i &lt; constraints.length; i++) {
+        var ai = constraints[i].a, bi = constraints[i].b;
+        var s = bi - ai[0]*x[0] - ai[1]*x[1];
+        gx += ai[0] / s;   gy += ai[1] / s;
+        h11 += ai[0]*ai[0]/(s*s);
+        h12 += ai[0]*ai[1]/(s*s);
+        h22 += ai[1]*ai[1]/(s*s);
+    }
+
+    // Solve 2x2: H * dx = -grad
+    var det = h11 * h22 - h12 * h12;
+    var dx0 = -(h22 * gx - h12 * gy) / det;
+    var dx1 = -(h11 * gy - h12 * gx) / det;
+    return { step: [dx0, dx1], grad: [gx, gy] };
+}</pre>
+            </div>
+        </div>
+
+        <div class="item-section">
+            <h2>Newton Step -- MATLAB</h2>
+            <div class="item-code">
+                <div class="item-code__label">MATLAB</div>
+<pre>function [dx, grad] = newtonBarrierStep(x, t, A, b, c)
+% NEWTONBARRIERSTEP  Compute Newton direction for barrier.
+%   [dx, grad] = newtonBarrierStep(x, t, A, b, c)
+
+    slack = b - A * x;
+    n = length(x);
+
+    % Gradient: t*c + A' * (1./slack)
+    grad = t * c + A' * (1 ./ slack);
+
+    % Hessian: A' * diag(1./slack.^2) * A
+    D = diag(1 ./ (slack.^2));
+    H = A' * D * A;
+
+    % Newton direction
+    dx = -H \ grad;
+end
+
+%% Barrier method loop (sketch)
+% x = [1.5; 1.5]; t = 0.1; mu = 1.5;
+% for outer = 1:30
+%     for inner = 1:15   % centering
+%         [dx, g] = newtonBarrierStep(x, t, A, b, c);
+%         if norm(g) &lt; 1e-8, break; end
+%         x = x + dx;    % (add line search)
+%     end
+%     if numel(b)/t &lt; 1e-6, break; end
+%     t = mu * t;
+% end</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== TAB: References ========== -->
+    <div class="item-tab-content" id="tab-refs">
+        <div class="item-section">
+            <h2>Primary References</h2>
+            <ul>
+                <li>
+                    <strong>Boyd, S. &amp; Vandenberghe, L.</strong> (2004). <em>Convex Optimization</em>, Chapter 11: Interior-Point Methods.
+                    Cambridge University Press. Freely available at
+                    <a href="https://web.stanford.edu/~boyd/cvxbook/" style="color:var(--text-link,#58a6ff)">stanford.edu/~boyd/cvxbook</a>.
+                </li>
+                <li>
+                    <strong>Nesterov, Y. &amp; Nemirovski, A.</strong> (1994). <em>Interior-Point Polynomial Algorithms in Convex Programming</em>.
+                    SIAM Studies in Applied Mathematics. The foundational work on self-concordant barriers.
+                </li>
+                <li>
+                    <strong>Karmarkar, N.</strong> (1984). A new polynomial-time algorithm for linear programming.
+                    <em>Combinatorica</em>, 4(4), 373--395.
+                </li>
+            </ul>
+        </div>
+
+        <div class="item-section">
+            <h2>Additional Reading</h2>
+            <ul>
+                <li>
+                    <strong>Renegar, J.</strong> (2001). <em>A Mathematical View of Interior-Point Methods in Convex Optimization</em>.
+                    MPS-SIAM Series on Optimization. Elegant mathematical treatment.
+                </li>
+                <li>
+                    <strong>Wright, S. J.</strong> (1997). <em>Primal-Dual Interior-Point Methods</em>.
+                    SIAM. Comprehensive treatment of practical interior-point algorithms.
+                </li>
+                <li>
+                    <strong>Ben-Tal, A. &amp; Nemirovski, A.</strong> (2001). <em>Lectures on Modern Convex Optimization</em>.
+                    MPS-SIAM. Deep treatment of conic optimization and barrier methods.
+                </li>
+            </ul>
+        </div>
+
+        <div class="item-section">
+            <h2>Historical Context</h2>
+            <p>
+                The barrier method idea dates back to Fiacco and McCormick (1960s), but the modern polynomial-time theory began with Karmarkar's 1984 algorithm.
+                Nesterov and Nemirovski's 1994 monograph established the self-concordant barrier framework, providing a unified complexity theory for interior-point methods across LP, QP, SOCP, and SDP.
+                The log-det barrier $-\log\det X$ for the PSD cone was central to this theory.
+            </p>
+        </div>
+
+        <div class="item-section">
+            <h2>Related Items</h2>
+            <div class="item-related">
+                <a href="#" class="item-related__link">PSD Matrices</a>
+                <a href="#" class="item-related__link">SDP / LMI</a>
+                <a href="#" class="item-related__link">Bregman &amp; LogDet Divergence</a>
+                <a href="#" class="item-related__link">Duality &amp; KKT</a>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /.item-page -->
+
+<!-- Scripts: load order matters -->
+<script src="../../js/shared-tabs.js"></script>
+<script src="../../js/shared-diagram.js"></script>
+<script src="js/data.js"></script>
+
+<script>
+(function () {
+    'use strict';
+
+    /* ---- Data shortcuts ---- */
+    var data      = window.CoZoo.itemData;
+    var diagram   = window.CoZoo.diagram;
+    var vertices  = data.vertices;
+
+    /* ---- State ---- */
+    var currentT       = 1.0;
+    var showContours   = false;
+    var animating      = false;
+    var animTimer      = null;
+
+    /* ---- Init tabs + theme ---- */
+    CoZoo.tabs.init({ themeKey: 'cozoo_theme' });
+
+    /* ---- Init diagram ---- */
+    diagram.init('#diagram-container', data.config);
+
+    /* ---- Draw scene for current t ---- */
+    function drawScene() {
+        diagram.clear();
+
+        /* 1. Feasible polytope */
+        diagram.drawPolytope(vertices);
+
+        /* 2. Objective arrow (from center-ish, in direction of -c = direction of improvement) */
+        var cx = 2.5, cy = 2.0;
+        var scale = 0.5;
+        var arrowTo = [cx - data.c[0] * scale, cy - data.c[1] * scale];
+        diagram.drawArrow([cx, cy], arrowTo, {
+            color: '#8b949e',
+            label: '-c (improve)',
+            labelDx: 6, labelDy: -10
+        });
+
+        /* 3. Barrier contours (optional) */
+        if (showContours) {
+            diagram.drawContours(function (x, y) {
+                return data.barrierFunction(x, y, currentT);
+            }, {
+                color: '#a371f7',
+                opacity: 0.3,
+                nLevels: 14
+            });
+        }
+
+        /* 4. Central path up to current t */
+        var tVals = data.defaultTValues(50);
+        var pathTVals = tVals.filter(function (tv) { return tv <= currentT; });
+        if (pathTVals.length < 2) pathTVals = [tVals[0], Math.min(currentT, tVals[1] || currentT)];
+        var pathPts = data.computeCentralPath(pathTVals);
+        diagram.drawPath(pathPts, { color: '#f0883e', animate: false });
+
+        /* 5. Current minimizer */
+        var xStar = data.findBarrierMinimizer(currentT);
+        diagram.drawPoint(xStar[0], xStar[1], {
+            color: '#f0883e',
+            r: 7,
+            label: 'x*(t)',
+            labelDx: 10,
+            labelDy: -6
+        });
+
+        /* 6. Analytic center (t ~ 0) */
+        var ac = data.findBarrierMinimizer(0.001);
+        diagram.drawPoint(ac[0], ac[1], {
+            color: '#8b949e',
+            r: 4,
+            label: 'analytic center',
+            labelDx: 8,
+            labelDy: 12,
+            fontSize: '10px'
+        });
+
+        /* Update status */
+        updateStatus(xStar);
+    }
+
+    function updateStatus(xStar) {
+        document.getElementById('status-t').textContent = currentT.toFixed(2);
+        document.getElementById('status-xstar').textContent =
+            '(' + xStar[0].toFixed(2) + ', ' + xStar[1].toFixed(2) + ')';
+        var fVal = data.c[0] * xStar[0] + data.c[1] * xStar[1];
+        document.getElementById('status-fval').textContent = fVal.toFixed(3);
+    }
+
+    drawScene();
+
+    /* ---- Slider: t (log scale) ---- */
+    var sliderT = document.getElementById('slider-t');
+    var sliderTVal = document.getElementById('slider-t-val');
+    sliderT.addEventListener('input', function () {
+        currentT = Math.pow(10, parseFloat(sliderT.value));
+        sliderTVal.textContent = currentT.toFixed(2);
+        drawScene();
+    });
+
+    /* ---- Toggle contours ---- */
+    var btnContours = document.getElementById('btn-contours');
+    btnContours.addEventListener('click', function () {
+        showContours = !showContours;
+        btnContours.classList.toggle('item-diagram__btn--active', showContours);
+        drawScene();
+    });
+
+    /* ---- Animate path ---- */
+    var btnAnimate = document.getElementById('btn-animate');
+    btnAnimate.addEventListener('click', function () {
+        if (animating) {
+            clearInterval(animTimer);
+            animating = false;
+            btnAnimate.textContent = 'Animate Path';
+            btnAnimate.classList.remove('item-diagram__btn--active');
+            return;
+        }
+        animating = true;
+        btnAnimate.textContent = 'Stop';
+        btnAnimate.classList.add('item-diagram__btn--active');
+
+        /* Reset to start */
+        sliderT.value = -1;
+        currentT = 0.1;
+        sliderTVal.textContent = '0.10';
+
+        var step = 0;
+        var totalSteps = 80;
+        animTimer = setInterval(function () {
+            step++;
+            if (step >= totalSteps) {
+                clearInterval(animTimer);
+                animating = false;
+                btnAnimate.textContent = 'Animate Path';
+                btnAnimate.classList.remove('item-diagram__btn--active');
+                return;
+            }
+            var logVal = -1 + step * 3 / totalSteps;
+            currentT = Math.pow(10, logVal);
+            sliderT.value = logVal;
+            sliderTVal.textContent = currentT.toFixed(2);
+            drawScene();
+        }, 60);
+    });
+
+    /* ---- Reset ---- */
+    document.getElementById('btn-reset').addEventListener('click', function () {
+        if (animTimer) clearInterval(animTimer);
+        animating = false;
+        btnAnimate.textContent = 'Animate Path';
+        btnAnimate.classList.remove('item-diagram__btn--active');
+
+        currentT = 1.0;
+        sliderT.value = 0;
+        sliderTVal.textContent = '1.00';
+        showContours = false;
+        btnContours.classList.remove('item-diagram__btn--active');
+
+        diagram.resetZoom();
+        drawScene();
+    });
+
+})();
+</script>
+</body>
+</html>

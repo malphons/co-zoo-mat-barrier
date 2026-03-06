@@ -1,0 +1,22 @@
+{
+    "schema_version": "1.0",
+    "repo_id": "co-zoo-mat-barrier",
+    "group": "matrix-space",
+    "category": "log-det-barrier",
+    "label": "Log-Det Barrier",
+    "color_accent": "#a371f7",
+    "items": [{
+        "id": "log-det-barrier",
+        "name": "Log-Det Barrier & the Central Path",
+        "short_description": "Interior-point methods use barrier functions to navigate the feasible interior. The log-det barrier is the matrix analogue, guiding optimization along a smooth central path.",
+        "group": "matrix-space",
+        "category": "log-det-barrier",
+        "tags": ["barrier", "interior-point", "central-path", "log-det"],
+        "year_introduced": 1984,
+        "key_paper": "Karmarkar / Nesterov-Nemirovski",
+        "complexity": "advanced",
+        "color_accent": "#a371f7",
+        "use_cases": ["Interior-point solvers", "SDP optimization", "Path-following methods"],
+        "related_items": ["psd-matrices", "sdp-lmi", "bregman-divergence"]
+    }]
+}
